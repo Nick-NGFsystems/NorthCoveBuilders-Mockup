@@ -56,6 +56,11 @@ const nextConfig: NextConfig = {
               "img-src 'self' data: blob: https:",
               // next/font/google self-hosts at build time, so no external font origin.
               "font-src 'self' data:",
+              // Home page video (components/sections/HomeVideo.tsx): .mp4 files play from the
+              // North Cove Vercel Blob store; Drive/YouTube links fall back to their own
+              // players in an iframe. Without these, default-src 'self' blocks the video.
+              "media-src 'self' https://*.public.blob.vercel-storage.com",
+              "frame-src 'self' https://drive.google.com https://www.youtube-nocookie.com",
               // app.ngfsystems.com is required for BROWSER-side calls to the NGF public
               // API. getNgfContent() is a server-side fetch and is NOT governed by CSP.
               "connect-src 'self' https://app.ngfsystems.com https://www.google-analytics.com https://*.google-analytics.com https://*.googletagmanager.com https://*.analytics.google.com https://www.clarity.ms https://*.clarity.ms",
