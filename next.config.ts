@@ -60,7 +60,8 @@ const nextConfig: NextConfig = {
               // North Cove Vercel Blob store; Drive/YouTube links fall back to their own
               // players in an iframe. Without these, default-src 'self' blocks the video.
               "media-src 'self' https://*.public.blob.vercel-storage.com",
-              "frame-src 'self' https://drive.google.com https://www.youtube-nocookie.com",
+              // Floor-plan detail pages iframe the plan's planUrl (www.northcovebuilders.com).
+              "frame-src 'self' https://northcovebuilders.com https://www.northcovebuilders.com https://drive.google.com https://www.youtube-nocookie.com",
               // app.ngfsystems.com is required for BROWSER-side calls to the NGF public
               // API. getNgfContent() is a server-side fetch and is NOT governed by CSP.
               "connect-src 'self' https://app.ngfsystems.com https://www.google-analytics.com https://*.google-analytics.com https://*.googletagmanager.com https://*.analytics.google.com https://www.clarity.ms https://*.clarity.ms",
