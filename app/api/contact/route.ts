@@ -5,6 +5,7 @@ import { contactSubmissions } from "@/db/schema";
 import { sendContactNotification } from "@/lib/email";
 import { relayLeadToNgf } from '@/lib/ngf-lead'
 import { scoreSubmission, failsBotChecks } from '@/lib/spam-filter'
+import { decideDelivery } from '@/lib/contact-delivery'
 
 // Length caps are abuse limits, not content rules: nothing here should ever
 // reject a real enquiry. The longest genuine message in 120 days of real
@@ -55,21 +56,14 @@ export async function POST(request: Request) {
       return accepted();
     }
 
-    // 2. Content scoring. What actually reaches this form is cold B2B sales
-    //    outreach, which no honeypot catches — see lib/spam-filter.ts. Only a
-    //    high score is dropped; 'suspect' is still delivered, just flagged.
+    // 2. Content scoring is NGF's job now (lib/contact-delivery.ts): nothing a
+    //    person sent is dropped here. This local score is only the fallback
+    //    verdict used if NGF cannot be reached; it never withholds anything.
+    //    What actually reaches this form is cold B2B sales outreach, which no
+    //    honeypot catches — see lib/spam-filter.ts.
     const spam = scoreSubmission(data);
-    if (spam.verdict === 'spam') {
-      // The ONLY record of a dropped submission, so log it whole: if the
-      // scoring is ever wrong, this is how the enquiry gets recovered.
-      console.warn(
-        `[spam-blocked] score ${spam.score} (${spam.reasons.join(', ')})`,
-        JSON.stringify(data),
-      );
-      return accepted();
-    }
-    if (spam.verdict === 'suspect') {
-      console.warn(`[spam-suspect] score ${spam.score} (${spam.reasons.join(', ')}) from ${data.name}`);
+    if (spam.verdict !== 'clean') {
+      console.warn(`[spam-${spam.verdict}] local score ${spam.score} (${spam.reasons.join(', ')}) from ${data.name}`);
     }
 
     // DB insert is optional — silently skip if DATABASE_URL is not configured
@@ -95,16 +89,25 @@ export async function POST(request: Request) {
 
     // Persist to the central NGF lead store as the system of record — the
     // site's own DB insert above is best-effort (its catch only warns).
-    await relayLeadToNgf("contact", data);
+    const ngf = await relayLeadToNgf("contact", data);
+
+    // NGF decides. A lead it screened as spam is saved there (Spam in the
+    // client portal, one click back to New) and NOT emailed. If NGF could not be
+    // reached, the email always goes and the local score only flags it.
+    const delivery = decideDelivery(ngf, spam.verdict);
+    if (!delivery.email) {
+      console.info("Contact submission screened as spam by NGF: saved in the portal, not emailed");
+      return accepted();
+    }
 
     await sendContactNotification({
       ...data,
       email: data.email ?? "",
       phone: data.phone ?? "",
-      spamNotice: spam.verdict === 'suspect' ? spam.reasons.join(', ') : undefined,
+      spamNotice: delivery.flagSubject ? spam.reasons.join(', ') || 'local score' : undefined,
     });
 
-    return NextResponse.json({ message: "Inquiry submitted successfully." }, { status: 200 });
+    return accepted();
   } catch (error) {
     console.error("Contact submission error", error);
     return NextResponse.json(

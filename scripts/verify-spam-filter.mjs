@@ -13,6 +13,7 @@
  * custom-home enquiry worth six figures.
  */
 import { scoreSubmission, failsBotChecks, MIN_FILL_MS } from '../lib/spam-filter.ts'
+import { decideDelivery } from '../lib/contact-delivery.ts'
 
 const FULL = {
   hasLot: 'Yes', timeline: '6-12 months', homeType: 'Ranch',
@@ -128,6 +129,20 @@ if (failsBotChecks('', Date.now() + 90000) !== null) fail('a future timestamp wa
 else console.log('  ok   clock-skewed future timestamp is tolerated')
 
 console.log('')
-console.log(`dropped ${dropped}/${SPAM.length} outreach fixtures outright; the rest deliver flagged`)
+console.log('=== who emails: NGF decides (lib/contact-delivery.ts) ===')
+const eq = (label, got, want) => {
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${label}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`)
+  else console.log(`  ok   ${label}`)
+}
+eq('NGF saved it and screened it as spam: no email', decideDelivery({ ok: true, spam: true }, 'clean'), { email: false, flagSubject: false })
+eq('NGF spam wins over a clean local score', decideDelivery({ ok: true, spam: true }, 'clean').email, false)
+eq('NGF saved it, not spam: emailed unflagged, even if the local score is high', decideDelivery({ ok: true, spam: false }, 'spam'), { email: true, flagSubject: false })
+eq('NGF unreachable, local clean: emailed unflagged', decideDelivery({ ok: false, spam: false }, 'clean'), { email: true, flagSubject: false })
+eq('NGF unreachable, local suspect: emailed, flagged', decideDelivery({ ok: false, spam: false }, 'suspect'), { email: true, flagSubject: true })
+eq('NGF unreachable, local spam: STILL emailed (never withheld), flagged', decideDelivery({ ok: false, spam: false }, 'spam'), { email: true, flagSubject: true })
+eq('a failed relay can never withhold, whatever spam says', decideDelivery({ ok: false, spam: true }, 'spam').email, true)
+
+console.log('')
+console.log(`local scorer would have dropped ${dropped}/${SPAM.length} outreach fixtures; it no longer drops anything, it only flags if NGF is unreachable`)
 console.log(failures === 0 ? 'PASS — no genuine enquiry dropped' : `FAILED with ${failures} problem(s)`)
 process.exit(failures === 0 ? 0 : 1)

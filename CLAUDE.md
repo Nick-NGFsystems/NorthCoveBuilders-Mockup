@@ -202,14 +202,14 @@ The "View Floor Plan" button on each card only renders when `planUrl` is non-emp
 User submits ContactForm
   → POST /api/contact/route.ts
   → Zod validation
-  → Bot checks (lib/spam-filter.ts): honeypot "_gotcha" + fill time < 3s → DROPPED
-  → Content score (lib/spam-filter.ts):
-      'spam'    → DROPPED, logged whole as [spam-blocked]
-      'suspect' → delivered, subject prefixed "[possible spam]"
-      'clean'   → delivered unchanged
+  → Bot checks (lib/spam-filter.ts): honeypot "_gotcha" + fill time < 3s → DROPPED (bots only, logged whole as [spam-blocked])
+  → Local content score (lib/spam-filter.ts): logged, and used ONLY if NGF is unreachable
   → Insert row into Neon via Drizzle (db/schema.ts → contact_submissions table)
-  → Relay to the NGF portal (system of record)
-  → Send email via Resend to EMAIL_TO
+  → Relay to the NGF portal (system of record); NGF screens it and replies { ok, spam }
+  → lib/contact-delivery.ts decides the email:
+      NGF said spam:true       → saved in the portal under Spam, NO email
+      NGF saved it, not spam   → email to EMAIL_TO as normal
+      NGF unreachable          → email ALWAYS sent; "[possible spam]" subject if the local score is suspect/spam
 ```
 
 Schema is in `db/schema.ts`. Single Drizzle client exported from `db/client.ts` — always import from there, never instantiate another.
@@ -220,9 +220,9 @@ Schema is in `db/schema.ts`. Single Drizzle client exported from `db/client.ts` 
 
 It is tuned to what this form **actually** receives. Measured over the 45 most recent real submissions (2026-10-29): zero Cyrillic, zero CJK, zero BBCode — no classic bot link-spam at all. 17 of 45 were cold B2B sales outreach, overwhelmingly one virtual-assistant campaign sent under a different human name and company each time. A honeypot and a rate limit catch none of that, which is why the content score carries the weight.
 
-**Never raise the aggressiveness without re-running against real payloads.** The asymmetry is the whole design: a missed pitch costs an annoying email, a false positive costs a custom-home enquiry worth six figures. Only `score >= 7` is dropped; `>= 4` still delivers, just flagged. Beware substring matching in the word lists — "homepage" matching "home" once let a pitch to rebuild the homepage score as a home-building enquiry, so `matches()` is whole-word with an explicit `*` for stems.
+**Never raise the aggressiveness without re-running against real payloads.** The asymmetry is the whole design: a missed pitch costs an annoying email, a false positive costs a custom-home enquiry worth six figures. (Until 2026-12-02 `score >= 7` was dropped and `>= 4` delivered flagged; see the next paragraph for what replaced the drop.) Beware substring matching in the word lists — "homepage" matching "home" once let a pitch to rebuild the homepage score as a home-building enquiry, so `matches()` is whole-word with an explicit `*` for stems.
 
-A dropped submission exists **only** in the Vercel function logs (`[spam-blocked]`, full payload). If a real enquiry is ever dropped, that is the only way to recover it — worth replacing with a quarantine table if the volume ever justifies it.
+**Since 2026-12-02 this site no longer drops content-scored spam.** NGF's lead screen (`lib/lead-screening.ts` in NGF-Systems-app) is the one scorer: a submission it marks spam is saved under Spam in the client portal (one click back to New) and not emailed, so nothing a person sent goes nowhere. This file's score is kept as the fallback verdict when NGF cannot be reached (the email is still sent, only flagged). `lib/ngf-lead.ts` is the starter's 2.13.0 relay, which returns `{ ok, spam }`; only an explicit `spam: true` from a successful relay withholds the email. The one remaining drop is the hard bot check (honeypot filled, or a sub-3-second fill), which exists only in the Vercel function logs (`[spam-blocked]`, full payload).
 
 ---
 
@@ -333,6 +333,7 @@ Things that are shipped but **not verified end-to-end**, or known rough edges. S
 | `planUrl` for all plans | ⚠️ Some empty | Plans with empty `planUrl` correctly suppress the "View Floor Plan" button — double-check when adding a new plan. |
 | `reviews` / `featuredProjects` / `teamMembers` annotations | ✅ Editable | All three render inside `data-ngf-group` containers; clients can add/remove/reorder from the editor sidebar. |
 | CSP frame-ancestors | ✅ Set | Removing it breaks the portal editor's iframe preview. Do not remove. |
+| Contact-form spam: NGF decides | ⏳ Built 2026-12-02 on `claude/ngf-decides-spam`, not deployed; needs NGF-Systems-app b81ddf7 (live) | The route relays every submission that passes the bot checks and emails only when NGF does not say spam (`lib/contact-delivery.ts`, pinned by `npm run test:spam`). Exercised locally against a mock NGF endpoint with no Resend key (the site logged where it would have emailed): genuine → emailed; pitch NGF marks spam → relayed, no email; NGF down + local-spam pitch → emailed and flagged (it used to be dropped); honeypot → still dropped. **Not checked:** the real NGF endpoint, a real email, `next build`. First live check: a real submission shows up in the portal Leads (and, if a pitch, under Spam). |
 | Contact-form spam filter | ✅ Live 2026-12-01 (main 1c21011); retuned for the Nov campaigns, which fill the dropdowns and opt-out boilerplate; no production submission has been observed through it yet | `lib/spam-filter.ts` added 2026-10-29, wired into `app/api/contact/route.ts`, honeypot + mount timestamp added to `ContactForm.tsx`. Verified locally only: `tsc`, `npm run build`, doctor 31/0/0, `npm run test:spam`, and a real `next start` exercising all five paths (honeypot, fast submit, pitch, genuine enquiry, invalid) confirmed by function logs — plus a real browser submission confirming the client sends `_gotcha` and a client-side `renderedAt`. Scored against 45 real submissions: 16/17 outreach dropped, 1 flagged-but-delivered, **0 genuine leads blocked**. Deployed 2026-12-01 together with the 2026-11 retune (15/15 synthetic Nov spam dropped, 0 genuine or ambiguous dropped); no production submission has been observed through it yet. |
 | Privacy policy | ✅ Live 2026-12-01 (main 1c21011) | `app/privacy/page.tsx` added 2026-09-19, linked from the footer bottom bar and `app/sitemap.ts`. Verified locally (build, doctor 31/0/0, browser at desktop and 375px) and live as of 2026-12-01. It names GA4 `G-RYLV9KXDCX` and Microsoft Clarity `wxrublg1ay`, which is what `components/Analytics.tsx` relies on and what Google's and Microsoft's terms require of any site running them: if a tracker is added or removed, update section 2 of that page in the same change. Legal copy is hardcoded, not portal-editable (same as the starter's copy) — North Cove owns the final policy and should have an attorney read it. |
 | Home page video | ✅ Done | `homeVideo` in `lib/site-data.ts` (editable as `video.*`). Plays an .mp4 from the North Cove Vercel Blob store in the site's native player; nothing downloads until play is pressed (`preload="none"`). Drive and YouTube links still work as a fallback but show their own players. If a fuller CSP is added later, allow `media-src` for `*.public.blob.vercel-storage.com` (and `frame-src` for drive.google.com and youtube-nocookie.com if those links are used). |
