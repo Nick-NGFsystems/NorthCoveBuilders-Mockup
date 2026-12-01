@@ -69,17 +69,42 @@ const OPENER_RES = [
   /want the power of ai\b/i,
   /what if you had\b/i,
   /\bhand everything off\b/i,
-  /\b(?:15|fifteen) minutes\b/i,
+  /\b(?:15|fifteen)[- ]minutes?\b/i,
   /\bhop on a (?:quick )?call\b/i,
   /\bbook a (?:quick )?(?:call|demo|chat)\b/i,
+  // Added after the November campaigns (web agencies, vendors, lenders):
+  /\bi (?:just )?(?:reviewed|looked at|checked out) your (?:website|site)\b/i,
+  /\bset up (?:some )?time to (?:share|show)\b/i,
+  /\bwould it be (?:okay|ok|alright) if i sent\b/i,
+  /\bare you interested in a (?:quick|free)\b/i,
+  /\bthe right person at\b/i,
+  /\breply\s+["“']?yes["”']?/i,
   // "I see you build custom homes" — telling US what WE do is an outreach
   // tell; a customer says what THEY want. Deliberately excludes "saw" and
   // "your", because a real enquiry opens "I saw your Parade of Homes house".
   /\bi (?:see|noticed) (?:you|that you)\b/i,
 ]
 
+/**
+ * Opt-out boilerplate. A homeowner asking about a build never tells us how to
+ * stop hearing from them; a bulk sender is legally nudged to. Very high signal
+ * and added after the November campaigns, which started filling in the project
+ * dropdowns to dodge the "no project details" check below.
+ */
+const OPTOUT_RES = [
+  /\brespond (?:with )?["“']?stop\b/i,
+  /\breply (?:with )?["“']?stop\b/i,
+  /\bopt[- ]?out\b/i,
+  /\bwon'?t (?:reach out|write|contact you|email you) again\b/i,
+  /\bif it'?s not a fit\b/i,
+  /\bnot interested\?/i,
+]
+
 /** Vocabulary that belongs to someone selling, not someone buying a house. */
 const PITCH_WORDS = [
+  'paying businesses', 'per accepted hour', 'conversions', 'more traffic',
+  'free roof inspection', 'line of credit', 'takeoff*', 'estimating services',
+  'holiday light*', 'property manager*', 'subcontractors', 'no personal guarantee',
   'virtual assistant*', 'virtual team', 'vetted va*', 'va who', 'trained va*',
   'seo', 'backlink*', 'link building', 'guest post*', 'rank your', 'ranking',
   'digital marketing', 'web design service*', 'website audit', 'online reputation',
@@ -97,6 +122,7 @@ const AT_YOU_WORDS = [
   'your homepage', 'your home page', 'your reputation', 'your listing*',
   'your competitors', 'your revenue', 'your crew', 'your drivers',
   'your invoice*', 'your team', 'your back office', 'your sales',
+  'your business location', 'your brand', 'your people', 'your workers', 'your employees',
 ]
 
 /** Vocabulary of an actual home-building enquiry — pulls the score back down. */
@@ -154,6 +180,8 @@ export function scoreSubmission(input: SpamInput): SpamResult {
 
   if (EMOJI_RE.test(message)) add(2, 'emoji in message')
 
+  if (OPTOUT_RES.some((re) => re.test(message))) add(3, 'opt-out language (bulk outreach)')
+
   const pitch = countHits(lower, PITCH_WORDS)
   if (pitch) add(Math.min(2 * pitch, 4), `pitch vocabulary (${pitch})`)
 
@@ -168,6 +196,14 @@ export function scoreSubmission(input: SpamInput): SpamResult {
   const build = countHits(msgLower, BUILD_WORDS)
   const readsLikeOutreach = intros > 0 || openers > 0 || atYou > 0
   if (build >= 3 && !readsLikeOutreach) add(-Math.min(build, 3), `build vocabulary (${build})`)
+
+  // The dropdowns are filled in but the message never mentions building
+  // anything. Recent campaigns fill the selects at random to dodge the
+  // "no project details" check; a real enquiry that bothered to pick a budget
+  // and bedroom count almost always says "build"/"home"/"lot" somewhere.
+  if (filled >= 3 && build === 0 && message.length > 120) {
+    add(2, 'project fields filled but the message never mentions a build')
+  }
 
   if (score < 0) score = 0
 

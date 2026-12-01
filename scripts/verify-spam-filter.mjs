@@ -54,6 +54,29 @@ const SPAM = [
     message: 'Hello, I run a small software company called Asterion Industries. I found North Cove Builders and thought your team could use automation for your sales. https://example.com' },
   { label: 'invoice factoring', name: 'Jennifer S', ...FULL,
     message: 'Greedy financing companies have taken a cut of contractor profits for far too long. Our invoicing platform helps you get paid faster and fixes your cash flow. https://example.org/levelcore' },
+  // --- November 2026 campaigns (synthetic rewrites; they fill the dropdowns to dodge the old check) ---
+  { label: 'AI-lab headset video pitch', name: 'Daniel H', ...NONE,
+    message: "Hi Elisha, AI labs building robots are paying businesses each month for first-person video of their people at work like installs and framing. The rate is $10 per accepted hour. Nothing changes for your crew. Open to a 15-minute call to see what this could come to for North Cove Builders? If it's not a fit, tell me and we won't reach out again." },
+  { label: 'web agency "I reviewed your website"', name: 'Peter T', ...NONE,
+    message: 'I will be direct! I reviewed your website and see some serious potential to present your brand in a better light, generate more traffic, and get more conversions! Would love to set up some time to share my findings with you.' },
+  { label: 'holiday lighting, dropdowns filled', name: 'Karen M', ...FULL,
+    message: 'Hi, putting holiday lights up is only half the job. Someone also has to take them down in January, usually in lake-effect snow. We install holiday and permanent lighting for businesses. Want details? Respond with stop to optout.' },
+  { label: 'flat roof inspection, dropdowns filled', name: 'Dominic D', ...FULL,
+    message: "Hi, I was looking at your business location online and noticed you've got a flat-roofed commercial building. Are you interested in a quick, free roof inspection? Reply \"Yes\" if you're interested. Respond with stop to optout." },
+  { label: 'flooring vendor, dropdowns filled', name: 'Mary S', ...FULL,
+    message: 'Hi, I noticed you are based in Hudsonville. We help realtors, property managers, and builders with flooring, painting, and roofing. Would it be okay if I sent a one-page overview? Respond with stop to optout.' },
+  { label: 'business line of credit', name: 'Daniela B', ...NONE,
+    message: 'Hi, are you the right person at North Cove Builders who handles financing? We can approve a line of credit between $10k and $500k in about 1 to 2 days, with no personal guarantee. Call me and I will walk you through everything.' },
+  { label: 'takeoff and estimating vendor', name: 'David S', ...NONE,
+    message: 'Hi, we specialize in professional construction takeoff and estimating services for contractors, builders, and subcontractors. Our goal is to help you save time and win more projects. Feel free to send us the drawings.' },
+]
+
+/** Ambiguous senders we deliberately do NOT drop: cannot be told apart from a real enquiry by wording alone. */
+const AMBIGUOUS = [
+  { label: 'first-home folder of sketches', name: 'Anita M', hasLot: 'No', homeType: 'Not Sure Yet', timeline: 'Just exploring',
+    message: 'We are planning to build our first home. I have a folder containing our design concepts, sketches, and layout ideas. Could you review the materials and provide a preliminary quote, estimated timeline, and details on next steps?' },
+  { label: 'garage builder wanted, urgent', name: 'Hannah M', ...FULL,
+    message: 'We are looking for an experienced, reliable garage builder to take on detached multi-bay garages as soon as possible. We already have architectural blueprints ready. Can I send over the drawings?' },
 ]
 
 let failures = 0
@@ -75,6 +98,15 @@ for (const c of SPAM) {
   const r = scoreSubmission(payload)
   if (r.verdict === 'spam') dropped++
   if (r.verdict === 'clean') fail(`"${label}" scored CLEAN (${r.score}) — not even flagged`)
+  else console.log(`  ok   ${r.verdict.padEnd(7)} score ${String(r.score).padStart(2)}  ${label}`)
+}
+
+console.log('')
+console.log('=== ambiguous senders must be DELIVERED (never dropped) ===')
+for (const c of AMBIGUOUS) {
+  const { label, ...payload } = c
+  const r = scoreSubmission(payload)
+  if (r.verdict === 'spam') fail(`ambiguous "${label}" was DROPPED (score ${r.score}: ${r.reasons.join(', ')})`)
   else console.log(`  ok   ${r.verdict.padEnd(7)} score ${String(r.score).padStart(2)}  ${label}`)
 }
 
