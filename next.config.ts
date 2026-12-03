@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // The Marina was retired and replaced by The Rockford (Dec 2026)
+      { source: "/floor-plans/the-marina", destination: "/floor-plans/the-rockford", permanent: true },
       // Old WordPress site pages → nearest equivalent on new site
       { source: "/parade-of-homes", destination: "/our-work", permanent: true },
       { source: "/parade-of-homes/", destination: "/our-work", permanent: true },

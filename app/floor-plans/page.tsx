@@ -8,7 +8,7 @@ import { getNgfContent } from "@/lib/ngf";
 export const metadata: Metadata = {
   title: "Floor Plans",
   description:
-    "Explore North Cove Builders floor plans — ranch and multi-story homes ranging from 2,000 to 3,400 sq ft. Start with a plan and make it yours.",
+    "Explore North Cove Builders floor plans — ranch and multi-story homes ranging from 2,100 to 4,200+ sq ft. Start with a plan and make it yours.",
 };
 
 const homeTypeOrder = ["Multi-Story", "Single-Story"] as const;
